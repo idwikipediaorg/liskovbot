@@ -1,0 +1,72 @@
+{
+    "wiki": {
+        "url": "https://id.wikipedia.org/w/api.php",
+        "username": "your-username",
+        "password": "your-password"
+    },
+    "summary-end": " ([[User:LiškovBot|Info]] • [[User talk:Janorovic Volkov|Laporkan Bug]])",
+    "summary-start": "[BOT]: ",
+    "bots": {
+        "clerk": {
+            "pages": [
+                "Wikipedia:Intervensi pengurus terhadap vandalisme",
+                "Wikipedia:Permintaan perhatian nama pengguna",
+                "Wikipedia:Permintaan pelindungan halaman/Peningkatan",
+                "Wikipedia:Permintaan pelindungan halaman/Pengurangan"
+            ],
+            "max_age_hours": 12,
+            "interval_seconds": 60,
+            "finish_keywords": [
+                "{{done", "{{selesai", "{{not done", "{{notdone",
+                "{{tidak dilanjutkan", "{{tidak selesai",
+                "{{iptv|block", "{{iptv|blocked", "{{iptv|d",
+                "{{iptv|ditolak", "{{iptv|bukan", "{{iptv|bukanvandal",
+                "{{iptv|ta", "{{iptv|tidakaktif", "{{iptv|ts",
+                "{{iptv|tidakselesai"
+            ]
+        },
+        "archive": {
+            "ppp": {
+                "base_page": "Wikipedia:Permintaan perhatian pengurus",
+                "archive_subpath": "/Arsip/",
+                "interval_minutes": 5,
+                "section_whitelist": "{{resolved sec"
+            },
+            "pph": {
+                "base_page": "Wikipedia:Permintaan pelindungan halaman",
+                "subpages": ["Peningkatan", "Pengurangan", "Penyuntingan"],
+                "archive_subpath": "/Arsip/",
+                "interval_seconds": 1800,
+                "minimum_age_hours": 1,
+                "status_whitelist": [
+                    "selesai", "done", "tidak selesai", "tidakselesai",
+                    "tidak dilanjutkan", "tidakdilanjutkan", "not done", "notdone"
+                ],
+                "status_blacklist": [
+                    "ditunda", "diproses", "pending", "menunggu", "ongoing"
+                ]
+            }
+        },
+        "talk_archive": {
+            "target_page": "Pembicaraan Pengguna:Janorovic Volkov",
+            "archive_subpath": "/Arsip/",
+            "interval_seconds": 1800,
+            "minimum_age_days": 7
+        },
+        "defcon": {
+            "target_page": "Pengguna:LiškovBot/Switch",
+            "interval_minutes": 60,
+            "vandalism_keywords": [
+                "revert", "rv ", "long-term abuse", "long term abuse",
+                "lta", "abuse", "rvv ", "undid", "membalikkan",
+                "membatalkan", "mengembalikan", "memulihkan"
+            ],
+            "not_vandalism_keywords": [
+                "uaa", "good faith", "agf", "unsourced", "unreferenced",
+                "self", "speculat", "original research", "rv tag",
+                "typo", "incorrect", "format", "baik"
+            ],
+            "template": "{{#switch: {{{1}}}\n |level={level}\n |rpm={rpm}\n |ttd=~~~\n}}"
+        }
+    }
+}

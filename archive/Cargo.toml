@@ -1,0 +1,9 @@
+[package]
+name = "archive"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bot-common = { path = "../main" }
+chrono = "0.4"
+regex = "1"
