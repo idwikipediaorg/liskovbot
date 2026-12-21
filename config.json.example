@@ -15,7 +15,7 @@
                 "Wikipedia:Permintaan pelindungan halaman/Pengurangan"
             ],
             "max_age_hours": 12,
-            "interval_seconds": 60,
+            "interval_seconds": 300,
             "finish_keywords": [
                 "{{done", "{{selesai", "{{not done", "{{notdone",
                 "{{tidak dilanjutkan", "{{tidak selesai",
