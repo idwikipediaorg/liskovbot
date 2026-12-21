@@ -130,6 +130,38 @@ cargo build --release --workspace
 ./target/release/defcon
 ```
 
+### Biner Linux statis (tanpa dependensi `ldd`)
+
+Untuk membuat biner Linux x86_64 statis yang tidak membutuhkan OpenSSL atau
+pustaka sistem dinamis, gunakan target musl:
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --workspace --target x86_64-unknown-linux-musl
+```
+
+Toolchain linker `x86_64-linux-musl-gcc` juga harus tersedia di sistem build.
+Pada Debian/Ubuntu, paket yang menyediakannya biasanya bernama
+`musl-tools`. Hasil kompilasi ada di:
+
+```text
+target/x86_64-unknown-linux-musl/release/archive
+target/x86_64-unknown-linux-musl/release/clerk
+target/x86_64-unknown-linux-musl/release/defcon
+```
+
+Pastikan hasilnya tidak memiliki dependensi dinamis:
+
+```sh
+ldd target/x86_64-unknown-linux-musl/release/archive
+ldd target/x86_64-unknown-linux-musl/release/clerk
+ldd target/x86_64-unknown-linux-musl/release/defcon
+```
+
+`ldd` seharusnya melaporkan `not a dynamic executable`. Biner ini ditujukan
+untuk Linux x86_64; gunakan target dan linker yang sesuai jika membangun untuk
+arsitektur atau sistem operasi lain.
+
 Semua perintah harus dijalankan dari root repositori karena program membaca
 `config.json` berdasarkan direktori kerja saat ini. Jalankan satu bot dengan
 perintahnya sendiri; jangan menjalankan paket `main` karena paket tersebut
