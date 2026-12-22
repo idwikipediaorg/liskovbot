@@ -1,7 +1,7 @@
 use bot_common::{
-    BotResult, Config, WikiClient, format_sections, parse_indonesian_timestamp, split_sections,
+    BotResult, Config, WikiClient, format_sections, latest_indonesian_timestamp, split_sections,
 };
-use chrono::{Datelike, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, Utc};
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::thread;
@@ -10,9 +10,6 @@ use std::time::Duration as SleepDuration;
 fn archive_pph(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     let settings = &config.bots.archive.pph;
     let status_re = Regex::new(r"(?i)\{\{\s*status\s*\|\s*([^}|]+)")?;
-    let timestamp_re = Regex::new(
-        r"(?i)\d{1,2}\s+(?:januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+\d{4}\s+pukul\s+\d{2}\.\d{2}",
-    )?;
     for subpage in &settings.subpages {
         let title = format!("{}/{}", settings.base_page, subpage);
         let Some(page) = client.get_page(&title)? else {
@@ -45,17 +42,14 @@ fn archive_pph(client: &mut WikiClient, config: &Config) -> BotResult<()> {
                 remaining.push((header, body));
                 continue;
             }
-            let timestamp = timestamp_re
-                .find_iter(&body_text)
-                .filter_map(|found| parse_indonesian_timestamp(found.as_str()))
-                .last();
-            if timestamp
-                .is_some_and(|time| Utc::now() - time < Duration::hours(settings.minimum_age_hours))
-            {
+            let timestamp = latest_indonesian_timestamp(&body_text);
+            if !pph_section_is_old_enough(timestamp, settings.minimum_age_hours, Utc::now()) {
                 remaining.push((header, body));
                 continue;
             }
-            let year = timestamp.map_or_else(|| Utc::now().year(), |time| time.year());
+            let year = timestamp
+                .expect("old-enough PPH sections must have a timestamp")
+                .year();
             let block = header
                 .iter()
                 .cloned()
@@ -108,6 +102,14 @@ fn archive_pph(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     Ok(())
 }
 
+fn pph_section_is_old_enough(
+    timestamp: Option<DateTime<Utc>>,
+    minimum_age_hours: i64,
+    now: DateTime<Utc>,
+) -> bool {
+    timestamp.is_some_and(|timestamp| now - timestamp >= Duration::hours(minimum_age_hours))
+}
+
 fn archive_ppp(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     let settings = &config.bots.archive.ppp;
     let Some(page) = client.get_page(&settings.base_page)? else {
@@ -116,9 +118,6 @@ fn archive_ppp(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     };
     let sections = split_sections(&page.text, r"^(==+\s*.+?\s*==+)$")?;
     let marker = settings.section_whitelist.to_lowercase();
-    let year_re = Regex::new(
-        r"(?i)\d{1,2}\s+(?:januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+(\d{4})",
-    )?;
     let mut archived: BTreeMap<i32, Vec<String>> = BTreeMap::new();
     let mut remaining = Vec::new();
     for (header, body) in sections {
@@ -132,10 +131,8 @@ fn archive_ppp(client: &mut WikiClient, config: &Config) -> BotResult<()> {
             remaining.push((header, body));
             continue;
         }
-        let year = year_re
-            .captures_iter(&body_text)
-            .filter_map(|capture| capture.get(1)?.as_str().parse::<i32>().ok())
-            .last()
+        let year = latest_indonesian_timestamp(&body_text)
+            .map(|timestamp| timestamp.year())
             .unwrap_or_else(|| Utc::now().year());
         let block = header
             .iter()
@@ -199,16 +196,15 @@ fn archive_talk(client: &mut WikiClient, config: &Config) -> BotResult<()> {
         return Ok(());
     };
     let sections = split_sections(&page.text, r"^(==+\s*.+?\s*==+)$")?;
-    let signature_re = Regex::new(r"(?i)\d{1,2}\s+\w+\s+\d{4}")?;
     let mut archived: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut remaining = Vec::new();
     for (header, body) in sections {
         let body_text = body.join("\n");
-        if header.is_none() || !signature_re.is_match(&body_text) {
+        if header.is_none() {
             remaining.push((header, body));
             continue;
         }
-        let timestamp = parse_indonesian_timestamp(&body_text);
+        let timestamp = latest_indonesian_timestamp(&body_text);
         let Some(timestamp) = timestamp.filter(|timestamp| {
             Utc::now() - *timestamp >= Duration::days(settings.minimum_age_days)
         }) else {
@@ -299,6 +295,28 @@ fn main() -> BotResult<()> {
                 .saturating_mul(60)
                 .min(config.bots.archive.pph.interval_seconds.max(1))
                 .min(config.bots.talk_archive.interval_seconds.max(1)),
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pph_section_is_old_enough;
+    use chrono::{Duration, TimeZone, Utc};
+
+    #[test]
+    fn pph_archiving_requires_a_timestamp_at_least_one_hour_old() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
+        assert!(!pph_section_is_old_enough(None, 1, now));
+        assert!(!pph_section_is_old_enough(
+            Some(now - Duration::minutes(59)),
+            1,
+            now
+        ));
+        assert!(pph_section_is_old_enough(
+            Some(now - Duration::hours(1)),
+            1,
+            now
         ));
     }
 }

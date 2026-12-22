@@ -36,7 +36,7 @@
                 "base_page": "Wikipedia:Permintaan pelindungan halaman",
                 "subpages": ["Peningkatan", "Pengurangan", "Penyuntingan"],
                 "archive_subpath": "/Arsip/",
-                "interval_seconds": 1800,
+                "interval_seconds": 300,
                 "minimum_age_hours": 1,
                 "status_whitelist": [
                     "selesai", "done", "tidak selesai", "tidakselesai",
@@ -50,7 +50,7 @@
         "talk_archive": {
             "target_page": "Pembicaraan Pengguna:Janorovic Volkov",
             "archive_subpath": "/Arsip/",
-            "interval_seconds": 1800,
+            "interval_seconds": 300,
             "minimum_age_days": 7
         },
         "defcon": {

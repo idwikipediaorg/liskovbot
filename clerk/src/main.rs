@@ -1,5 +1,5 @@
 use bot_common::{
-    BotResult, Config, ProtectionLogEntry, WikiClient, parse_indonesian_timestamp, split_sections,
+    BotResult, Config, ProtectionLogEntry, WikiClient, latest_indonesian_timestamp, split_sections,
 };
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
@@ -162,23 +162,35 @@ fn has_blocked_note(lines: &[String]) -> bool {
 }
 
 fn finished_and_old(lines: &[&str], settings: &bot_common::ClerkConfig) -> bool {
+    finished_report_is_old(
+        lines,
+        &settings.finish_keywords,
+        settings.max_age_hours,
+        Utc::now(),
+    )
+}
+
+fn finished_report_is_old(
+    lines: &[&str],
+    finish_keywords: &[String],
+    max_age_hours: i64,
+    now: DateTime<Utc>,
+) -> bool {
     let mut latest: Option<DateTime<Utc>> = None;
     for line in lines {
         let lower = line.trim().to_lowercase();
         if !lower.starts_with("*:")
-            || !settings
-                .finish_keywords
+            || !finish_keywords
                 .iter()
                 .any(|keyword| lower.contains(&keyword.to_lowercase()))
         {
             continue;
         }
-        if let Some(timestamp) = parse_indonesian_timestamp(line) {
+        if let Some(timestamp) = latest_indonesian_timestamp(line) {
             latest = Some(latest.map_or(timestamp, |known| known.max(timestamp)));
         }
     }
-    latest
-        .is_some_and(|timestamp| Utc::now() - timestamp >= Duration::hours(settings.max_age_hours))
+    latest.is_some_and(|timestamp| now - timestamp >= Duration::hours(max_age_hours))
 }
 
 fn process_pph_clerk(client: &mut WikiClient, config: &Config) -> BotResult<()> {
@@ -418,7 +430,9 @@ fn main() -> BotResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::has_blocked_note;
+    use super::{finished_report_is_old, has_blocked_note};
+    use chrono::{TimeZone, Utc};
+
     #[test]
     fn detects_existing_blocked_note_case_insensitively() {
         assert!(has_blocked_note(&[
@@ -427,5 +441,18 @@ mod tests {
         assert!(!has_blocked_note(&[
             "*:{{Clerk-Note-bot}} {{Selesai}}".to_owned()
         ]));
+    }
+
+    #[test]
+    fn blocked_reports_are_removed_only_after_the_completion_note_is_12_hours_old() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
+        let keywords = vec!["{{iptv|blocked".to_owned()];
+        let recent =
+            ["*:{{Clerk-Note-bot}} {{IPTV|blocked}} oleh Admin. 22.01, 21 Desember 2026 (UTC)"];
+        let old =
+            ["*:{{Clerk-Note-bot}} {{IPTV|blocked}} oleh Admin. 21.59, 21 Desember 2026 (UTC)"];
+
+        assert!(!finished_report_is_old(&recent, &keywords, 12, now));
+        assert!(finished_report_is_old(&old, &keywords, 12, now));
     }
 }

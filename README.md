@@ -22,12 +22,12 @@ bot.
 ### Cara kerja `archive`
 
 - **PPP:** bagian yang memuat nilai `section_whitelist` pada konfigurasi dipindahkan ke subhalaman arsip tahunan, misalnya `.../Arsip/2026`. Tahun diambil dari tanggal berbahasa Indonesia yang ditemukan pada bagian; bila tidak ditemukan, tahun saat ini digunakan.
-- **PPH:** hanya status dalam `status_whitelist` yang dapat diarsipkan, status dalam `status_blacklist` selalu dikecualikan, dan bagian yang memiliki waktu terbaru kurang dari `minimum_age_hours` tetap berada di halaman aktif. Jika waktu tidak ditemukan, bagian yang lolos pemeriksaan status dapat langsung diarsipkan. Arsip dibuat per tahun.
+- **PPH:** hanya status dalam `status_whitelist` yang dapat diarsipkan, status dalam `status_blacklist` selalu dikecualikan, dan bagian harus memiliki timestamp yang menunjukkan permohonan telah berumur setidaknya `minimum_age_hours`. Jika timestamp tidak ditemukan, bagian tetap di halaman aktif. Nilai contoh batas usia adalah satu jam; arsip dibuat per tahun.
 - **Pembicaraan pengguna:** bagian bertajuk dengan tanda tangan tanggal yang lebih tua daripada `minimum_age_days` dipindahkan ke arsip bulanan.
 
 ### Cara kerja `clerk`
 
-- **IPTV/UAA:** laporan selesai yang catatan penyelesaiannya sudah melewati `max_age_hours` dihapus. Untuk laporan yang belum selesai, bot memeriksa status blok pengguna melalui API pengguna MediaWiki, bukan melalui log pemblokiran. Jika masih diblokir, bot menambahkan satu catatan:
+- **IPTV/UAA:** laporan selesai baru dihapus setelah timestamp catatan penyelesaiannya melewati `max_age_hours` (nilai contoh: 12 jam), bukan segera setelah diberi catatan. Untuk laporan yang belum selesai, bot memeriksa status blok pengguna melalui API pengguna MediaWiki, bukan melalui log pemblokiran. Jika masih diblokir, bot menambahkan satu catatan:
   `*:{{Clerk-Note-bot}} {{IPTV|blocked}} oleh <pemblokir>. ~~~~`
 - **PPH Peningkatan/Pengurangan:** bot membaca dua entri log perlindungan terbaru untuk halaman yang dilaporkan dan membandingkan tingkat perlindungannya: `none` < `autoconfirmed` < `extendedconfirmed` < `sysop`. Peningkatan ditandai selesai jika tingkat terbaru naik dan perlindungannya masih aktif. Pengurangan ditandai selesai jika tingkatnya turun atau perlindungan dicabut. Perlindungan yang sudah kedaluwarsa dihitung sebagai `none`. Bot menambahkan catatan penyelesaian dan memperbarui status menjadi `done`.
 
@@ -166,6 +166,13 @@ Semua perintah harus dijalankan dari root repositori karena program membaca
 `config.json` berdasarkan direktori kerja saat ini. Jalankan satu bot dengan
 perintahnya sendiri; jangan menjalankan paket `main` karena paket tersebut
 hanya pustaka bersama.
+
+Pada konfigurasi contoh, seluruh siklus selain DEFCON berjalan setiap lima
+menit. Pastikan `interval_seconds` bernilai `300` untuk clerk, arsip PPH, dan
+arsip pembicaraan; `interval_minutes` PPP bernilai `5`. Interval DEFCON tetap
+mengikuti nilai tersendiri pada `bots.defcon.interval_minutes`. Jika sudah
+membuat `config.json`, sesuaikan nilainya secara terpisah karena bot membaca
+berkas lokal tersebut, bukan `config.json.example`.
 
 ## Operasional dan pemecahan masalah
 

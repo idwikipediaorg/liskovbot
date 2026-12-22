@@ -94,7 +94,6 @@ impl Config {
         }
         Ok(config)
     }
-
     pub fn summary(&self, detail: &str) -> String {
         format!("{}{}{}", self.summary_start, detail, self.summary_end)
     }
@@ -129,7 +128,6 @@ impl WikiClient {
             .cookie_store(true)
             .build()?;
         let api_url = config.url.clone();
-
         let login_token = request(
             &client,
             &api_url,
@@ -144,7 +142,6 @@ impl WikiClient {
             .as_str()
             .ok_or("MediaWiki did not return a login token")?
             .to_owned();
-
         let login = request(
             &client,
             &api_url,
@@ -160,7 +157,6 @@ impl WikiClient {
         if login["login"]["result"].as_str() != Some("Success") {
             return Err(format!("MediaWiki login failed: {}", login["login"]).into());
         }
-
         let csrf_token = request(
             &client,
             &api_url,
@@ -181,7 +177,6 @@ impl WikiClient {
             csrf_token,
         })
     }
-
     pub fn get_page(&self, title: &str) -> BotResult<Option<WikiPage>> {
         let response = request(
             &self.client,
@@ -217,7 +212,6 @@ impl WikiClient {
             revision_id: revision["revid"].as_u64(),
         }))
     }
-
     pub fn edit_page(
         &mut self,
         title: &str,
@@ -248,7 +242,6 @@ impl WikiClient {
         }
         Ok(())
     }
-
     pub fn is_protected(&self, title: &str) -> BotResult<bool> {
         let response = request(
             &self.client,
@@ -275,7 +268,6 @@ impl WikiClient {
             })
         }))
     }
-
     pub fn active_blocker(&self, username: &str) -> BotResult<Option<String>> {
         let response = request(
             &self.client,
@@ -295,7 +287,6 @@ impl WikiClient {
             .ok_or("MediaWiki response did not contain user information")?;
         Ok(user["blockedby"].as_str().map(str::to_owned))
     }
-
     pub fn recent_protection_logs(&self, title: &str) -> BotResult<Vec<ProtectionLogEntry>> {
         let response = request(
             &self.client,
@@ -351,7 +342,6 @@ impl WikiClient {
             })
             .collect()
     }
-
     pub fn last_protector(&self, title: &str) -> BotResult<Option<String>> {
         let response = request(
             &self.client,
@@ -373,7 +363,6 @@ impl WikiClient {
             .and_then(|event| event["user"].as_str())
             .map(str::to_owned))
     }
-
     pub fn recent_edit_comments(&self, start: &str, end: &str) -> BotResult<Vec<String>> {
         let mut comments = Vec::new();
         let mut continuation: Option<(String, String)> = None;
@@ -414,7 +403,6 @@ impl WikiClient {
         }
         Ok(comments)
     }
-
     fn post(&mut self, params: &[(String, String)]) -> BotResult<Value> {
         let response = request_owned(&self.client, &self.api_url, params);
         match response {
@@ -483,14 +471,77 @@ fn request_owned(client: &Client, url: &str, params: &[(String, String)]) -> Bot
 }
 
 pub fn parse_indonesian_timestamp(text: &str) -> Option<DateTime<Utc>> {
-    let pattern = regex::Regex::new(
-        r"(?i)(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+(\d{4})(?:\s+pukul\s+(\d{2})\.(\d{2}))?",
-    )
-    .ok()?;
-    let captures = pattern.captures(text)?;
-    let day = captures.get(1)?.as_str().parse().ok()?;
-    let month_name = captures.get(2)?.as_str().to_lowercase();
-    let month = match month_name.as_str() {
+    latest_indonesian_timestamp(text)
+}
+
+pub fn latest_indonesian_timestamp(text: &str) -> Option<DateTime<Utc>> {
+    indonesian_timestamps(text).into_iter().max()
+}
+
+pub fn indonesian_timestamps(text: &str) -> Vec<DateTime<Utc>> {
+    use std::sync::OnceLock;
+    static TIME_FIRST: OnceLock<regex::Regex> = OnceLock::new();
+    static DATE_FIRST: OnceLock<regex::Regex> = OnceLock::new();
+    static ISO: OnceLock<regex::Regex> = OnceLock::new();
+    let time_first = TIME_FIRST.get_or_init(|| {
+        regex::Regex::new(
+            r"(?i)(\d{1,2})[.:](\d{2})[\s,]+(\d{1,2})[\s\u{00a0}\u{200b}]+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)[\s\u{00a0}\u{200b}]+(\d{4})",
+        )
+        .expect("static time-first timestamp pattern is valid")
+    });
+    let date_first = DATE_FIRST.get_or_init(|| {
+        regex::Regex::new(
+            r"(?i)(\d{1,2})[\s\u{00a0}\u{200b}]+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)[\s\u{00a0}\u{200b}]+(\d{4})(?:[\s\u{00a0}\u{200b}]+(?:pukul[\s\u{00a0}\u{200b}]*)?(\d{1,2})[.:](\d{2}))?",
+        )
+        .expect("static date-first timestamp pattern is valid")
+    });
+    let iso = ISO.get_or_init(|| {
+        regex::Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
+            .expect("static ISO timestamp pattern is valid")
+    });
+    let normalized = text.replace(['\u{00a0}', '\u{200b}'], " ");
+    let mut timestamps = Vec::new();
+    for captures in time_first.captures_iter(&normalized) {
+        if let Some(timestamp) = timestamp_from_captures(
+            captures.get(3).map(|value| value.as_str()),
+            captures.get(4).map(|value| value.as_str()),
+            captures.get(5).map(|value| value.as_str()),
+            captures.get(1).map(|value| value.as_str()),
+            captures.get(2).map(|value| value.as_str()),
+        ) {
+            timestamps.push(timestamp);
+        }
+    }
+    for captures in date_first.captures_iter(&normalized) {
+        if let Some(timestamp) = timestamp_from_captures(
+            captures.get(1).map(|value| value.as_str()),
+            captures.get(2).map(|value| value.as_str()),
+            captures.get(3).map(|value| value.as_str()),
+            captures.get(4).map(|value| value.as_str()),
+            captures.get(5).map(|value| value.as_str()),
+        ) {
+            timestamps.push(timestamp);
+        }
+    }
+    for found in iso.find_iter(&normalized) {
+        if let Ok(timestamp) = DateTime::parse_from_rfc3339(found.as_str()) {
+            timestamps.push(timestamp.with_timezone(&Utc));
+        }
+    }
+    timestamps.sort_unstable();
+    timestamps.dedup();
+    timestamps
+}
+
+fn timestamp_from_captures(
+    day: Option<&str>,
+    month_name: Option<&str>,
+    year: Option<&str>,
+    hour: Option<&str>,
+    minute: Option<&str>,
+) -> Option<DateTime<Utc>> {
+    let day = day?.parse().ok()?;
+    let month = match month_name?.to_lowercase().as_str() {
         "januari" => 1,
         "februari" => 2,
         "maret" => 3,
@@ -505,13 +556,9 @@ pub fn parse_indonesian_timestamp(text: &str) -> Option<DateTime<Utc>> {
         "desember" => 12,
         _ => return None,
     };
-    let year = captures.get(3)?.as_str().parse().ok()?;
-    let hour = captures
-        .get(4)
-        .map_or(Some(0), |value| value.as_str().parse().ok())?;
-    let minute = captures
-        .get(5)
-        .map_or(Some(0), |value| value.as_str().parse().ok())?;
+    let year = year?.parse().ok()?;
+    let hour = hour.map_or(Some(0), |value| value.parse().ok())?;
+    let minute = minute.map_or(Some(0), |value| value.parse().ok())?;
     chrono::NaiveDate::from_ymd_opt(year, month, day)?
         .and_hms_opt(hour, minute, 0)
         .map(|value| value.and_utc())
@@ -551,7 +598,10 @@ pub fn format_sections(sections: &[(Option<String>, Vec<String>)]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, format_sections, parse_indonesian_timestamp, split_sections};
+    use super::{
+        Config, format_sections, latest_indonesian_timestamp, parse_indonesian_timestamp,
+        split_sections,
+    };
     use chrono::{TimeZone, Utc};
 
     #[test]
@@ -564,7 +614,33 @@ mod tests {
             parse_indonesian_timestamp("12 Februari 2025"),
             Some(Utc.with_ymd_and_hms(2025, 2, 12, 0, 0, 0).unwrap())
         );
+        assert_eq!(
+            parse_indonesian_timestamp("10.39, 22 Desember 2026 (UTC)"),
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 10, 39, 0).unwrap())
+        );
+        assert_eq!(
+            parse_indonesian_timestamp("*: selesai — 10:39, 22 Desember 2026 (UTC)"),
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 10, 39, 0).unwrap())
+        );
+        assert_eq!(
+            parse_indonesian_timestamp("22\u{00a0}Desember\u{00a0}2026 pukul 10.39 (UTC)"),
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 10, 39, 0).unwrap())
+        );
+        assert_eq!(
+            parse_indonesian_timestamp("2026-12-22T10:39:00Z"),
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 10, 39, 0).unwrap())
+        );
         assert_eq!(parse_indonesian_timestamp("32 Februari 2025"), None);
+    }
+
+    #[test]
+    fn selects_latest_timestamp_in_text() {
+        assert_eq!(
+            latest_indonesian_timestamp(
+                "selesai 10.00, 21 Desember 2026 (UTC); diperbarui 10.39, 22 Desember 2026 (UTC)"
+            ),
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 10, 39, 0).unwrap())
+        );
     }
 
     #[test]
@@ -581,6 +657,9 @@ mod tests {
         assert_eq!(config.wiki.url, "https://id.wikipedia.org/w/api.php");
         assert_eq!(config.bots.clerk.pages.len(), 4);
         assert_eq!(config.bots.archive.ppp.interval_minutes, 5);
+        assert_eq!(config.bots.archive.pph.interval_seconds, 300);
+        assert_eq!(config.bots.talk_archive.interval_seconds, 300);
+        assert_eq!(config.bots.clerk.interval_seconds, 300);
         assert_eq!(config.bots.defcon.interval_minutes, 60);
     }
 }
