@@ -17,7 +17,8 @@ bot.
 | `archive` | `archive` | Mengarsipkan permintaan perhatian pengurus (PPP) yang memiliki penanda penyelesaian, permintaan perlindungan halaman (PPH) yang statusnya memenuhi daftar arsip, dan bagian halaman pembicaraan pengguna yang cukup lama. |
 | `clerk` | `clerk` | Membersihkan laporan IPTV/UAA yang telah selesai lebih lama daripada batas usia; menambahkan catatan saat pengguna yang dilaporkan sedang diblokir; dan memeriksa permintaan Peningkatan/Pengurangan perlindungan halaman. |
 | `defcon` | `defcon` | Menghitung suntingan terbaru yang komentar suntingannya cocok dengan kata kunci revert vandalisme, lalu memperbarui tingkat DEFCON. |
-| `main` | — | Pustaka bersama bernama `bot-common`: pemuatan konfigurasi, sesi MediaWiki API, serta fungsi pemrosesan yang dipakai oleh ketiga program. Paket ini bukan bot yang dijalankan sendiri. |
+| `sandbox` | `sandbox` | Mengganti isi halaman bak pasir dengan pesan petunjuk jika revisi terbaru sudah berumur setidaknya 15 menit. |
+| `main` | — | Pustaka bersama bernama `bot-common`: pemuatan konfigurasi, sesi MediaWiki API, dan fungsi yang dipakai oleh keempat program. Paket ini bukan bot yang dijalankan sendiri. |
 
 ### Cara kerja `archive`
 
@@ -30,6 +31,19 @@ bot.
 - **IPTV/UAA:** laporan selesai baru dihapus setelah timestamp catatan penyelesaiannya melewati `max_age_hours` (nilai contoh: 12 jam), bukan segera setelah diberi catatan. Untuk laporan yang belum selesai, bot memeriksa status blok pengguna melalui API pengguna MediaWiki, bukan melalui log pemblokiran. Jika masih diblokir, bot menambahkan satu catatan:
   `*:{{Clerk-Note-bot}} {{IPTV|blocked}} oleh <pemblokir>. ~~~~`
 - **PPH Peningkatan/Pengurangan:** bot membaca dua entri log perlindungan terbaru untuk halaman yang dilaporkan dan membandingkan tingkat perlindungannya: `none` < `autoconfirmed` < `extendedconfirmed` < `sysop`. Peningkatan ditandai selesai jika tingkat terbaru naik dan perlindungannya masih aktif. Pengurangan ditandai selesai jika tingkatnya turun atau perlindungan dicabut. Perlindungan yang sudah kedaluwarsa dihitung sebagai `none`. Bot menambahkan catatan penyelesaian dan memperbarui status menjadi `done`.
+
+### Cara kerja `sandbox`
+
+Cleaner memeriksa `Wikipedia:Bak pasir` setiap lima menit. Jika revisi terbaru
+berumur sedikitnya 15 menit dan isi halaman belum berupa pesan bersih, cleaner
+menggantinya dengan:
+
+```html
+<!-- Silahkan gunakan bak pasir ini. Halaman akan dibersihkan secara otomatis oleh bot -->
+```
+
+Pengeditan menggunakan ID revisi terbaru sebagai `baserevid` agar perubahan
+baru yang terjadi setelah pemeriksaan tidak tertimpa.
 
 ### Cara kerja `defcon`
 
@@ -118,6 +132,7 @@ Jalankan bot yang ingin diuji satu per satu:
 cargo run -p archive
 cargo run -p clerk
 cargo run -p defcon
+cargo run -p sandbox
 ```
 
 Perintah `cargo run` menggunakan profil pengembangan. Untuk menjalankan biner
@@ -128,6 +143,7 @@ cargo build --release --workspace
 ./target/release/archive
 ./target/release/clerk
 ./target/release/defcon
+./target/release/sandbox
 ```
 
 ### Biner Linux statis (tanpa dependensi `ldd`)
@@ -148,6 +164,7 @@ Pada Debian/Ubuntu, paket yang menyediakannya biasanya bernama
 target/x86_64-unknown-linux-musl/release/archive
 target/x86_64-unknown-linux-musl/release/clerk
 target/x86_64-unknown-linux-musl/release/defcon
+target/x86_64-unknown-linux-musl/release/sandbox
 ```
 
 Pastikan hasilnya tidak memiliki dependensi dinamis:
@@ -156,6 +173,7 @@ Pastikan hasilnya tidak memiliki dependensi dinamis:
 ldd target/x86_64-unknown-linux-musl/release/archive
 ldd target/x86_64-unknown-linux-musl/release/clerk
 ldd target/x86_64-unknown-linux-musl/release/defcon
+ldd target/x86_64-unknown-linux-musl/release/sandbox
 ```
 
 `ldd` seharusnya melaporkan `not a dynamic executable`. Biner ini ditujukan

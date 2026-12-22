@@ -67,6 +67,11 @@
                 "typo", "incorrect", "format", "baik"
             ],
             "template": "{{#switch: {{{1}}}\n |level={level}\n |rpm={rpm}\n |ttd=~~~\n}}"
+        },
+        "sandbox": {
+            "page": "Wikipedia:Bak pasir",
+            "interval_seconds": 300,
+            "minimum_age_minutes": 15
         }
     }
 }

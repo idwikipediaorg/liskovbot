@@ -30,6 +30,8 @@ pub struct BotsConfig {
     pub archive: ArchiveConfig,
     pub talk_archive: TalkArchiveConfig,
     pub defcon: DefconConfig,
+    #[serde(default = "default_sandbox_config")]
+    pub sandbox: SandboxConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +84,21 @@ pub struct DefconConfig {
     pub template: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SandboxConfig {
+    pub page: String,
+    pub interval_seconds: u64,
+    pub minimum_age_minutes: i64,
+}
+
+fn default_sandbox_config() -> SandboxConfig {
+    SandboxConfig {
+        page: "Wikipedia:Bak pasir".to_owned(),
+        interval_seconds: 300,
+        minimum_age_minutes: 15,
+    }
+}
+
 impl Config {
     pub fn load() -> BotResult<Self> {
         let contents = fs::read_to_string("config.json")?;
@@ -104,6 +121,13 @@ pub struct WikiPage {
     pub title: String,
     pub text: String,
     pub revision_id: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WikiRevision {
+    pub revision_id: u64,
+    pub timestamp: DateTime<Utc>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone)]
@@ -436,6 +460,55 @@ impl WikiClient {
             Err(error) => Err(error),
         }
     }
+    pub fn get_recent_revisions(&self, title: &str, limit: u8) -> BotResult<Vec<WikiRevision>> {
+        let response = request(
+            &self.client,
+            &self.api_url,
+            &[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("rvprop", "ids|timestamp|content"),
+                ("rvslots", "main"),
+                ("rvlimit", &limit.to_string()),
+                ("titles", title),
+                ("format", "json"),
+                ("formatversion", "2"),
+            ],
+        )?;
+        let page = response["query"]["pages"]
+            .as_array()
+            .and_then(|pages| pages.first())
+            .ok_or("MediaWiki response did not contain a page")?;
+        if page.get("missing").is_some() {
+            return Ok(Vec::new());
+        }
+        let revisions = page["revisions"]
+            .as_array()
+            .ok_or_else(|| format!("No revision history returned for page {title}"))?;
+        revisions
+            .iter()
+            .map(|revision| {
+                let revision_id = revision["revid"]
+                    .as_u64()
+                    .ok_or("Revision did not contain an ID")?;
+                let timestamp = revision["timestamp"]
+                    .as_str()
+                    .ok_or("Revision did not contain a timestamp")?;
+                let timestamp = DateTime::parse_from_rfc3339(timestamp)?.with_timezone(&Utc);
+                let text = revision["slots"]["main"]["content"]
+                    .as_str()
+                    .or_else(|| revision["slots"]["main"]["*"].as_str())
+                    .ok_or_else(|| {
+                        format!("No content available for revision {revision_id} of {title}")
+                    })?;
+                Ok(WikiRevision {
+                    revision_id,
+                    timestamp,
+                    text: text.to_owned(),
+                })
+            })
+            .collect()
+    }
 }
 
 fn request(client: &Client, url: &str, params: &[(&str, &str)]) -> BotResult<Value> {
@@ -661,5 +734,18 @@ mod tests {
         assert_eq!(config.bots.talk_archive.interval_seconds, 300);
         assert_eq!(config.bots.clerk.interval_seconds, 300);
         assert_eq!(config.bots.defcon.interval_minutes, 60);
+        assert_eq!(config.bots.sandbox.page, "Wikipedia:Bak pasir");
+        assert_eq!(config.bots.sandbox.minimum_age_minutes, 15);
+    }
+
+    #[test]
+    fn older_config_without_sandbox_uses_default_settings() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(include_str!("../../config.json.example")).unwrap();
+        value["bots"].as_object_mut().unwrap().remove("sandbox");
+        let config: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(config.bots.sandbox.page, "Wikipedia:Bak pasir");
+        assert_eq!(config.bots.sandbox.interval_seconds, 300);
+        assert_eq!(config.bots.sandbox.minimum_age_minutes, 15);
     }
 }
