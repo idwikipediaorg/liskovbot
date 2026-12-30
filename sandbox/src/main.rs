@@ -54,7 +54,12 @@ fn main() -> BotResult<()> {
             eprintln!("Sandbox cleaner cycle failed: {error}");
         }
         thread::sleep(SleepDuration::from_secs(
-            config.bots.sandbox.interval_seconds.max(1),
+            config
+                .bots
+                .sandbox
+                .poll_interval_seconds()
+                .ok_or("bots.sandbox.interval_minutes or interval_seconds must be set")?
+                .max(1),
         ));
     }
 }

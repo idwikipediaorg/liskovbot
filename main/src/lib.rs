@@ -28,7 +28,6 @@ pub struct WikiConfig {
 pub struct BotsConfig {
     pub clerk: ClerkConfig,
     pub archive: ArchiveConfig,
-    pub talk_archive: TalkArchiveConfig,
     pub defcon: DefconConfig,
     #[serde(default = "default_sandbox_config")]
     pub sandbox: SandboxConfig,
@@ -53,6 +52,7 @@ pub struct PppArchiveConfig {
     pub base_page: String,
     pub archive_subpath: String,
     pub interval_minutes: u64,
+    pub minimum_age_hours: i64,
     pub section_whitelist: String,
 }
 
@@ -61,18 +61,19 @@ pub struct PphArchiveConfig {
     pub base_page: String,
     pub subpages: Vec<String>,
     pub archive_subpath: String,
-    pub interval_seconds: u64,
+    pub interval_minutes: Option<u64>,
+    pub interval_seconds: Option<u64>,
     pub minimum_age_hours: i64,
     pub status_whitelist: Vec<String>,
     pub status_blacklist: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct TalkArchiveConfig {
-    pub target_page: String,
-    pub archive_subpath: String,
-    pub interval_seconds: u64,
-    pub minimum_age_days: i64,
+impl PphArchiveConfig {
+    pub fn poll_interval_seconds(&self) -> Option<u64> {
+        self.interval_minutes
+            .map(|minutes| minutes.saturating_mul(60))
+            .or(self.interval_seconds)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,14 +88,24 @@ pub struct DefconConfig {
 #[derive(Debug, Deserialize)]
 pub struct SandboxConfig {
     pub page: String,
-    pub interval_seconds: u64,
+    pub interval_minutes: Option<u64>,
+    pub interval_seconds: Option<u64>,
     pub minimum_age_minutes: i64,
+}
+
+impl SandboxConfig {
+    pub fn poll_interval_seconds(&self) -> Option<u64> {
+        self.interval_minutes
+            .map(|minutes| minutes.saturating_mul(60))
+            .or(self.interval_seconds)
+    }
 }
 
 fn default_sandbox_config() -> SandboxConfig {
     SandboxConfig {
         page: "Wikipedia:Bak pasir".to_owned(),
-        interval_seconds: 300,
+        interval_minutes: Some(5),
+        interval_seconds: None,
         minimum_age_minutes: 15,
     }
 }
@@ -108,6 +119,38 @@ impl Config {
             || config.wiki.password.is_empty()
         {
             return Err("wiki.url, wiki.username, and wiki.password must be set".into());
+        }
+        match (
+            config.bots.archive.pph.interval_minutes,
+            config.bots.archive.pph.interval_seconds,
+        ) {
+            (Some(_), Some(_)) => {
+                return Err(
+                    "configure only one of bots.archive.pph.interval_minutes or interval_seconds"
+                        .into(),
+                );
+            }
+            (None, None) => {
+                return Err(
+                    "bots.archive.pph.interval_minutes or interval_seconds must be set".into(),
+                );
+            }
+            _ => {}
+        }
+        match (
+            config.bots.sandbox.interval_minutes,
+            config.bots.sandbox.interval_seconds,
+        ) {
+            (Some(_), Some(_)) => {
+                return Err(
+                    "configure only one of bots.sandbox.interval_minutes or interval_seconds"
+                        .into(),
+                );
+            }
+            (None, None) => {
+                return Err("bots.sandbox.interval_minutes or interval_seconds must be set".into());
+            }
+            _ => {}
         }
         Ok(config)
     }
@@ -730,11 +773,14 @@ mod tests {
         assert_eq!(config.wiki.url, "https://id.wikipedia.org/w/api.php");
         assert_eq!(config.bots.clerk.pages.len(), 4);
         assert_eq!(config.bots.archive.ppp.interval_minutes, 5);
-        assert_eq!(config.bots.archive.pph.interval_seconds, 300);
-        assert_eq!(config.bots.talk_archive.interval_seconds, 300);
+        assert_eq!(config.bots.archive.ppp.minimum_age_hours, 12);
+        assert_eq!(config.bots.archive.pph.interval_minutes, Some(5));
+        assert_eq!(config.bots.archive.pph.poll_interval_seconds(), Some(300));
+        assert_eq!(config.bots.archive.pph.minimum_age_hours, 12);
         assert_eq!(config.bots.clerk.interval_seconds, 300);
         assert_eq!(config.bots.defcon.interval_minutes, 60);
         assert_eq!(config.bots.sandbox.page, "Wikipedia:Bak pasir");
+        assert_eq!(config.bots.sandbox.interval_minutes, Some(5));
         assert_eq!(config.bots.sandbox.minimum_age_minutes, 15);
     }
 
@@ -745,7 +791,29 @@ mod tests {
         value["bots"].as_object_mut().unwrap().remove("sandbox");
         let config: Config = serde_json::from_value(value).unwrap();
         assert_eq!(config.bots.sandbox.page, "Wikipedia:Bak pasir");
-        assert_eq!(config.bots.sandbox.interval_seconds, 300);
+        assert_eq!(config.bots.sandbox.interval_minutes, Some(5));
         assert_eq!(config.bots.sandbox.minimum_age_minutes, 15);
+    }
+
+    #[test]
+    fn older_sandbox_interval_seconds_setting_remains_supported() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(include_str!("../../config.json.example")).unwrap();
+        let sandbox = value["bots"]["sandbox"].as_object_mut().unwrap();
+        sandbox.remove("interval_minutes");
+        sandbox.insert("interval_seconds".to_owned(), serde_json::json!(300));
+        let config: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(config.bots.sandbox.poll_interval_seconds(), Some(300));
+    }
+
+    #[test]
+    fn older_pph_interval_seconds_setting_remains_supported() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(include_str!("../../config.json.example")).unwrap();
+        let pph = value["bots"]["archive"]["pph"].as_object_mut().unwrap();
+        pph.remove("interval_minutes");
+        pph.insert("interval_seconds".to_owned(), serde_json::json!(300));
+        let config: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(config.bots.archive.pph.poll_interval_seconds(), Some(300));
     }
 }

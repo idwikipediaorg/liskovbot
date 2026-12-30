@@ -43,7 +43,7 @@ fn archive_pph(client: &mut WikiClient, config: &Config) -> BotResult<()> {
                 continue;
             }
             let timestamp = latest_indonesian_timestamp(&body_text);
-            if !pph_section_is_old_enough(timestamp, settings.minimum_age_hours, Utc::now()) {
+            if !section_timestamp_is_old_enough(timestamp, settings.minimum_age_hours, Utc::now()) {
                 remaining.push((header, body));
                 continue;
             }
@@ -102,7 +102,7 @@ fn archive_pph(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     Ok(())
 }
 
-fn pph_section_is_old_enough(
+fn section_timestamp_is_old_enough(
     timestamp: Option<DateTime<Utc>>,
     minimum_age_hours: i64,
     now: DateTime<Utc>,
@@ -131,9 +131,14 @@ fn archive_ppp(client: &mut WikiClient, config: &Config) -> BotResult<()> {
             remaining.push((header, body));
             continue;
         }
-        let year = latest_indonesian_timestamp(&body_text)
-            .map(|timestamp| timestamp.year())
-            .unwrap_or_else(|| Utc::now().year());
+        let timestamp = latest_indonesian_timestamp(&body_text);
+        if !section_timestamp_is_old_enough(timestamp, settings.minimum_age_hours, Utc::now()) {
+            remaining.push((header, body));
+            continue;
+        }
+        let year = timestamp
+            .expect("old-enough PPP sections must have a timestamp")
+            .year();
         let block = header
             .iter()
             .cloned()
@@ -189,80 +194,6 @@ fn archive_ppp(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     Ok(())
 }
 
-fn archive_talk(client: &mut WikiClient, config: &Config) -> BotResult<()> {
-    let settings = &config.bots.talk_archive;
-    let Some(page) = client.get_page(&settings.target_page)? else {
-        eprintln!("Skipping missing page: {}", settings.target_page);
-        return Ok(());
-    };
-    let sections = split_sections(&page.text, r"^(==+\s*.+?\s*==+)$")?;
-    let mut archived: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut remaining = Vec::new();
-    for (header, body) in sections {
-        let body_text = body.join("\n");
-        if header.is_none() {
-            remaining.push((header, body));
-            continue;
-        }
-        let timestamp = latest_indonesian_timestamp(&body_text);
-        let Some(timestamp) = timestamp.filter(|timestamp| {
-            Utc::now() - *timestamp >= Duration::days(settings.minimum_age_days)
-        }) else {
-            remaining.push((header, body));
-            continue;
-        };
-        let key = format!("{}-{}", timestamp.month(), timestamp.year());
-        let block = header
-            .iter()
-            .cloned()
-            .chain(body.iter().cloned())
-            .collect::<Vec<_>>()
-            .join("\n");
-        archived.entry(key).or_default().push(block);
-    }
-    let moved_sections = !archived.is_empty();
-    for (month_key, blocks) in archived {
-        let archive_title = format!(
-            "{}{}{}",
-            settings.target_page, settings.archive_subpath, month_key
-        );
-        let content = blocks.join("\n\n");
-        let existing = client.get_page(&archive_title)?;
-        let (new_text, revision_id) = if let Some(archive_page) = existing {
-            (
-                format!("{}\n\n{content}", archive_page.text.trim_end()),
-                archive_page.revision_id,
-            )
-        } else {
-            (
-                format!(
-                    "{{{{Arsip|{}}}}}\n----\n__ARCHIVEDTALK__\n__NOINDEX__\n\n{content}",
-                    settings.target_page
-                ),
-                None,
-            )
-        };
-        client.edit_page(
-            &archive_title,
-            &new_text,
-            &config.summary(&format!("Menambahkan {} pembicaraan", blocks.len())),
-            false,
-            revision_id,
-        )?;
-    }
-    let new_text = format_sections(&remaining);
-    if moved_sections && new_text.trim() != page.text.trim() {
-        client.edit_page(
-            &settings.target_page,
-            new_text.trim(),
-            &config.summary("Memindahkan pembicaraan lama ke arsip"),
-            false,
-            page.revision_id,
-        )?;
-    }
-    Ok(())
-}
-
 fn normalize(value: &str) -> String {
     value
         .replace('\u{00a0}', " ")
@@ -273,8 +204,7 @@ fn normalize(value: &str) -> String {
 
 fn tick(client: &mut WikiClient, config: &Config) -> BotResult<()> {
     archive_ppp(client, config)?;
-    archive_pph(client, config)?;
-    archive_talk(client, config)
+    archive_pph(client, config)
 }
 
 fn main() -> BotResult<()> {
@@ -293,29 +223,36 @@ fn main() -> BotResult<()> {
                 .interval_minutes
                 .max(1)
                 .saturating_mul(60)
-                .min(config.bots.archive.pph.interval_seconds.max(1))
-                .min(config.bots.talk_archive.interval_seconds.max(1)),
+                .min(
+                    config
+                        .bots
+                        .archive
+                        .pph
+                        .poll_interval_seconds()
+                        .ok_or("bots.archive.pph.interval_minutes or interval_seconds must be set")?
+                        .max(1),
+                ),
         ));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::pph_section_is_old_enough;
+    use super::section_timestamp_is_old_enough;
     use chrono::{Duration, TimeZone, Utc};
 
     #[test]
-    fn pph_archiving_requires_a_timestamp_at_least_one_hour_old() {
+    fn archiving_requires_a_timestamp_at_least_twelve_hours_old() {
         let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
-        assert!(!pph_section_is_old_enough(None, 1, now));
-        assert!(!pph_section_is_old_enough(
-            Some(now - Duration::minutes(59)),
-            1,
+        assert!(!section_timestamp_is_old_enough(None, 12, now));
+        assert!(!section_timestamp_is_old_enough(
+            Some(now - Duration::hours(11) - Duration::minutes(59)),
+            12,
             now
         ));
-        assert!(pph_section_is_old_enough(
-            Some(now - Duration::hours(1)),
-            1,
+        assert!(section_timestamp_is_old_enough(
+            Some(now - Duration::hours(12)),
+            12,
             now
         ));
     }

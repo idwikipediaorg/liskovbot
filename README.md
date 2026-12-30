@@ -22,10 +22,8 @@ bot.
 
 ### Cara kerja `archive`
 
-- **PPP:** bagian yang memuat nilai `section_whitelist` pada konfigurasi dipindahkan ke subhalaman arsip tahunan, misalnya `.../Arsip/2026`. Tahun diambil dari tanggal berbahasa Indonesia yang ditemukan pada bagian; bila tidak ditemukan, tahun saat ini digunakan.
-- **PPH:** hanya status dalam `status_whitelist` yang dapat diarsipkan, status dalam `status_blacklist` selalu dikecualikan, dan bagian harus memiliki timestamp yang menunjukkan permohonan telah berumur setidaknya `minimum_age_hours`. Jika timestamp tidak ditemukan, bagian tetap di halaman aktif. Nilai contoh batas usia adalah satu jam; arsip dibuat per tahun.
-- **Pembicaraan pengguna:** bagian bertajuk dengan tanda tangan tanggal yang lebih tua daripada `minimum_age_days` dipindahkan ke arsip bulanan.
-
+- **PPP:** bagian yang memuat nilai `section_whitelist` pada konfigurasi dipindahkan ke subhalaman arsip tahunan, misalnya `.../Arsip/2026`, hanya jika timestamp berbahasa Indonesia di bagian menunjukkan umur setidaknya `minimum_age_hours`. Bagian tanpa timestamp atau yang belum mencapai batas usia tetap di halaman aktif. Nilai contoh batas usia 6 jam.
+- **PPH:** hanya status dalam `status_whitelist` yang dapat diarsipkan, status dalam `status_blacklist` selalu dikecualikan, dan bagian harus memiliki timestamp yang menunjukkan permohonan telah berumur setidaknya `minimum_age_hours`. Jika timestamp tidak ditemukan, bagian tetap di halaman aktif. Nilai contoh batas usia adalah 12 jam, sama dengan batas usia laporan selesai IPTV/UAA; arsip dibuat per tahun.
 ### Cara kerja `clerk`
 
 - **IPTV/UAA:** laporan selesai baru dihapus setelah timestamp catatan penyelesaiannya melewati `max_age_hours` (nilai contoh: 12 jam), bukan segera setelah diberi catatan. Untuk laporan yang belum selesai, bot memeriksa status blok pengguna melalui API pengguna MediaWiki, bukan melalui log pemblokiran. Jika masih diblokir, bot menambahkan satu catatan:
@@ -186,11 +184,12 @@ perintahnya sendiri; jangan menjalankan paket `main` karena paket tersebut
 hanya pustaka bersama.
 
 Pada konfigurasi contoh, seluruh siklus selain DEFCON berjalan setiap lima
-menit. Pastikan `interval_seconds` bernilai `300` untuk clerk, arsip PPH, dan
-arsip pembicaraan; `interval_minutes` PPP bernilai `5`. Interval DEFCON tetap
-mengikuti nilai tersendiri pada `bots.defcon.interval_minutes`. Jika sudah
-membuat `config.json`, sesuaikan nilainya secara terpisah karena bot membaca
-berkas lokal tersebut, bukan `config.json.example`.
+menit. Clerk menggunakan `interval_seconds: 300`; PPP, PPH, dan sandbox
+menggunakan `interval_minutes: 5`. Konfigurasi lama untuk PPH dan sandbox yang
+menggunakan `interval_seconds` masih didukung. Interval DEFCON mengikuti nilai tersendiri pada
+`bots.defcon.interval_minutes`. Jika sudah membuat `config.json`, sesuaikan
+nilainya secara terpisah karena bot membaca berkas lokal tersebut, bukan
+`config.json.example`.
 
 ## Operasional dan pemecahan masalah
 

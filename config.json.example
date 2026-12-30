@@ -30,14 +30,15 @@
                 "base_page": "Wikipedia:Permintaan perhatian pengurus",
                 "archive_subpath": "/Arsip/",
                 "interval_minutes": 5,
+                "minimum_age_hours": 6,
                 "section_whitelist": "{{resolved sec"
             },
             "pph": {
                 "base_page": "Wikipedia:Permintaan pelindungan halaman",
                 "subpages": ["Peningkatan", "Pengurangan", "Penyuntingan"],
                 "archive_subpath": "/Arsip/",
-                "interval_seconds": 300,
-                "minimum_age_hours": 1,
+                "interval_minutes": 5,
+                "minimum_age_hours": 12,
                 "status_whitelist": [
                     "selesai", "done", "tidak selesai", "tidakselesai",
                     "tidak dilanjutkan", "tidakdilanjutkan", "not done", "notdone"
@@ -46,12 +47,6 @@
                     "ditunda", "diproses", "pending", "menunggu", "ongoing"
                 ]
             }
-        },
-        "talk_archive": {
-            "target_page": "Pembicaraan Pengguna:Janorovic Volkov",
-            "archive_subpath": "/Arsip/",
-            "interval_seconds": 300,
-            "minimum_age_days": 7
         },
         "defcon": {
             "target_page": "Pengguna:LiškovBot/Switch",
@@ -70,7 +65,7 @@
         },
         "sandbox": {
             "page": "Wikipedia:Bak pasir",
-            "interval_seconds": 300,
+            "interval_minutes": 5,
             "minimum_age_minutes": 15
         }
     }
