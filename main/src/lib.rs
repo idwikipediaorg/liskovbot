@@ -37,8 +37,13 @@ pub struct BotsConfig {
 pub struct ClerkConfig {
     pub pages: Vec<String>,
     pub max_age_hours: i64,
+    #[serde(default = "default_clerk_interval_seconds")]
     pub interval_seconds: u64,
     pub finish_keywords: Vec<String>,
+}
+
+fn default_clerk_interval_seconds() -> u64 {
+    300
 }
 
 #[derive(Debug, Deserialize)]
@@ -773,7 +778,7 @@ mod tests {
         assert_eq!(config.wiki.url, "https://id.wikipedia.org/w/api.php");
         assert_eq!(config.bots.clerk.pages.len(), 4);
         assert_eq!(config.bots.archive.ppp.interval_minutes, 5);
-        assert_eq!(config.bots.archive.ppp.minimum_age_hours, 12);
+        assert_eq!(config.bots.archive.ppp.minimum_age_hours, 6);
         assert_eq!(config.bots.archive.pph.interval_minutes, Some(5));
         assert_eq!(config.bots.archive.pph.poll_interval_seconds(), Some(300));
         assert_eq!(config.bots.archive.pph.minimum_age_hours, 12);
@@ -793,6 +798,16 @@ mod tests {
         assert_eq!(config.bots.sandbox.page, "Wikipedia:Bak pasir");
         assert_eq!(config.bots.sandbox.interval_minutes, Some(5));
         assert_eq!(config.bots.sandbox.minimum_age_minutes, 15);
+    }
+
+    #[test]
+    fn older_config_without_clerk_interval_seconds_uses_default() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(include_str!("../../config.json.example")).unwrap();
+        let clerk = value["bots"]["clerk"].as_object_mut().unwrap();
+        clerk.remove("interval_seconds");
+        let config: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(config.bots.clerk.interval_seconds, 300);
     }
 
     #[test]
